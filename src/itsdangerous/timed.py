@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import collections.abc as cabc
+import struct
 import time
 import typing as t
 from datetime import datetime
@@ -11,6 +12,7 @@ from .encoding import base64_encode
 from .encoding import bytes_to_int
 from .encoding import int_to_bytes
 from .encoding import want_bytes
+from .exc import BadData
 from .exc import BadSignature
 from .exc import BadTimeSignature
 from .exc import SignatureExpired
@@ -111,7 +113,7 @@ class TimestampSigner(Signer):
 
         try:
             ts_int = bytes_to_int(base64_decode(ts_bytes))
-        except Exception:
+        except (BadData, struct.error, ValueError):
             pass
 
         # Signature is *not* okay. Raise a proper error now that we have
@@ -217,7 +219,10 @@ class TimedSerializer(Serializer[_TSerialized]):
             except BadSignature as err:
                 last_exception = err
 
-        raise t.cast(BadSignature, last_exception)
+        if last_exception is None:
+            raise BadSignature("No signers were available to verify the signature")
+
+        raise last_exception
 
     def loads_unsafe(  # type: ignore[override]
         self,

@@ -51,4 +51,7 @@ def int_to_bytes(num: int) -> bytes:
 
 
 def bytes_to_int(bytestr: bytes) -> int:
+    if len(bytestr) > 8:
+        raise ValueError("Input is too long to convert to an integer")
+
     return _bytes_to_int(bytestr.rjust(8, b"\x00"))[0]
