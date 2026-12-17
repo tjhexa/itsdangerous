@@ -37,6 +37,11 @@ def is_text_serializer(
     return isinstance(serializer.dumps({}), str)
 
 
+_FallbackSigner = (
+    dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
+)
+
+
 class Serializer(t.Generic[_TSerialized]):
     """A serializer wraps a :class:`~itsdangerous.signer.Signer` to
     enable serializing and securely signing data other than bytes. It
@@ -99,9 +104,7 @@ class Serializer(t.Generic[_TSerialized]):
     default_signer: type[Signer] = Signer
 
     #: The default fallback signers to try when unsigning fails.
-    default_fallback_signers: list[
-        dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
-    ] = []
+    default_fallback_signers: list[_FallbackSigner] = []
 
     # Serializer[str] if no data serializer is provided, or if it returns str.
     @t.overload
@@ -113,10 +116,7 @@ class Serializer(t.Generic[_TSerialized]):
         serializer_kwargs: dict[str, t.Any] | None = None,
         signer: type[Signer] | None = None,
         signer_kwargs: dict[str, t.Any] | None = None,
-        fallback_signers: list[
-            dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
-        ]
-        | None = None,
+        fallback_signers: list[_FallbackSigner] | None = None,
     ): ...
 
     # Serializer[bytes] with a bytes data serializer positional argument.
@@ -129,10 +129,7 @@ class Serializer(t.Generic[_TSerialized]):
         serializer_kwargs: dict[str, t.Any] | None = None,
         signer: type[Signer] | None = None,
         signer_kwargs: dict[str, t.Any] | None = None,
-        fallback_signers: list[
-            dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
-        ]
-        | None = None,
+        fallback_signers: list[_FallbackSigner] | None = None,
     ): ...
 
     # Serializer[bytes] with a bytes data serializer keyword argument.
@@ -146,10 +143,7 @@ class Serializer(t.Generic[_TSerialized]):
         serializer_kwargs: dict[str, t.Any] | None = None,
         signer: type[Signer] | None = None,
         signer_kwargs: dict[str, t.Any] | None = None,
-        fallback_signers: list[
-            dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
-        ]
-        | None = None,
+        fallback_signers: list[_FallbackSigner] | None = None,
     ): ...
 
     # Fall back with a positional argument. If the strict signature of
@@ -164,10 +158,7 @@ class Serializer(t.Generic[_TSerialized]):
         serializer_kwargs: dict[str, t.Any] | None = None,
         signer: type[Signer] | None = None,
         signer_kwargs: dict[str, t.Any] | None = None,
-        fallback_signers: list[
-            dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
-        ]
-        | None = None,
+        fallback_signers: list[_FallbackSigner] | None = None,
     ): ...
 
     # Fall back with a keyword argument.
@@ -181,10 +172,7 @@ class Serializer(t.Generic[_TSerialized]):
         serializer_kwargs: dict[str, t.Any] | None = None,
         signer: type[Signer] | None = None,
         signer_kwargs: dict[str, t.Any] | None = None,
-        fallback_signers: list[
-            dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
-        ]
-        | None = None,
+        fallback_signers: list[_FallbackSigner] | None = None,
     ): ...
 
     def __init__(
@@ -195,10 +183,7 @@ class Serializer(t.Generic[_TSerialized]):
         serializer_kwargs: dict[str, t.Any] | None = None,
         signer: type[Signer] | None = None,
         signer_kwargs: dict[str, t.Any] | None = None,
-        fallback_signers: list[
-            dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
-        ]
-        | None = None,
+        fallback_signers: list[_FallbackSigner] | None = None,
     ):
         #: The list of secret keys to try for verifying signatures, from
         #: oldest to newest. The newest (last) key is used for signing.
@@ -228,9 +213,7 @@ class Serializer(t.Generic[_TSerialized]):
         if fallback_signers is None:
             fallback_signers = list(self.default_fallback_signers)
 
-        self.fallback_signers: list[
-            dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
-        ] = fallback_signers
+        self.fallback_signers: list[_FallbackSigner] = fallback_signers
         self.serializer_kwargs: dict[str, t.Any] = serializer_kwargs or {}
 
     @property
@@ -340,7 +323,10 @@ class Serializer(t.Generic[_TSerialized]):
             except BadSignature as err:
                 last_exception = err
 
-        raise t.cast(BadSignature, last_exception)
+        if last_exception is None:
+            raise BadSignature("No signers were available to verify the signature")
+
+        raise last_exception
 
     def load(self, f: t.IO[t.Any], salt: str | bytes | None = None) -> t.Any:
         """Like :meth:`loads` but loads from a file."""
